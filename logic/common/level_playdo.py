@@ -259,6 +259,77 @@ class LevelPlayDo():
         self.level_root.append(new_object_group)
 
 
+    def AddRectangleObj(self, object_name, object_type, x, y, width, height, properties, object_group=None):
+        '''Create a rectangular object with Tiled-style newlines and indentation.
+        
+        The generated XML matches the pretty-printed form Tiled produces
+        (multi-line, indented <properties> and <property> elements).
+        '''
+        # Resolve target object group (same logic as before)
+        if object_group is None:
+            object_group = self.GetObjectGroup("objects", discard_old=False, create_new=True)
+        elif isinstance(object_group, str):
+            object_group = self.GetObjectGroup(object_group, discard_old=False, create_new=True)
+
+        # Next unique id
+        next_id = 1
+        for obj in self.level_root.findall(".//object"):
+            raw = obj.get("id")
+            if raw is not None:
+                try:
+                    next_id = max(next_id, int(raw) + 1)
+                except ValueError:
+                    pass
+
+        # Attributes in the order Tiled normally writes them
+        attribs = {"id": str(next_id)}
+        if object_name:
+            attribs["name"] = str(object_name)
+        if object_type:
+            attribs["type"] = str(object_type)
+        attribs["x"] = str(x)
+        attribs["y"] = str(y)
+        attribs["width"] = str(width)
+        attribs["height"] = str(height)
+
+        new_obj = ET.SubElement(object_group, "object", attribs)
+
+        # ---------- Pretty-print whitespace that matches Tiled ----------
+        # After <object ...> we want a newline + 3 spaces before <properties>
+        new_obj.text = "\n   "
+        # After </object> we want a newline + 2 spaces (so the next sibling or closing tag lines up)
+        new_obj.tail = "\n  "
+
+        if properties:
+            if isinstance(properties, list):
+                prop_dict = {str(k): str(v) for k, v in properties}
+            elif isinstance(properties, dict):
+                prop_dict = {str(k): str(v) for k, v in properties.items()}
+            else:
+                prop_dict = {}
+
+            if prop_dict:
+                # Add the properties element (and its children)
+                AddPropertiesToObject(new_obj, prop_dict)
+                props_elem = new_obj.find("properties")
+
+                if props_elem is not None:
+                    # After <properties> → newline + 4 spaces
+                    props_elem.text = "\n    "
+                    # After </properties> → newline + 2 spaces (lines up with </object>)
+                    props_elem.tail = "\n  "
+
+                    # Each <property> gets a trailing newline + 4 spaces,
+                    # except the last one which gets newline + 3 spaces (so </properties> is indented correctly)
+                    children = list(props_elem)
+                    for i, prop in enumerate(children):
+                        if i == len(children) - 1:
+                            prop.tail = "\n   "
+                        else:
+                            prop.tail = "\n    "
+
+        return new_obj
+
 
     def GetAllObjectsWithName(self, object_name):
         '''Searches all object groups to find objects with the given object_name'''
@@ -389,6 +460,9 @@ class LevelPlayDo():
         sys.exit()
 #--------------------------------------------------#
 '''...'''        
+
+
+
 
 def AddPropertiesToObject(tiled_object, properties):
     '''Helper function that adds properties into a tiled object.
